@@ -500,5 +500,56 @@ updateSpeed();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js')
 })();
 </script>
+<script>
+(() => {
+  const box = document.createElement('details');
+  box.className = 'card';
+  box.innerHTML = `<summary>Push code to GitHub</summary>
+    <div class="tools" style="margin:10px 0">
+      <input id="pt" placeholder="Topic (e.g. Arrays)" list="topics" aria-label="Topic">
+      <datalist id="topics"></datalist>
+      <input id="pn" placeholder="Question name" aria-label="Question name" style="flex:1;min-width:180px">
+      <select id="pl" aria-label="Language">
+        <option value="cpp">C++</option><option value="java">Java</option><option value="py">Python</option>
+        <option value="js">JavaScript</option><option value="c">C</option><option value="cs">C#</option><option value="go">Go</option>
+      </select>
+    </div>
+    <textarea id="pc" placeholder="Paste your code" aria-label="Code" spellcheck="false" style="min-height:220px;font-family:monospace"></textarea>
+    <div class="tools"><button id="pb">Push</button><span id="ps" role="status"></span></div>`;
+  document.getElementById('list').before(box);
+  const q = id => box.querySelector('#' + id);
+  DATA.forEach(m => { const o = document.createElement('option'); o.value = m[0]; q('topics').append(o); });
+
+  async function push(replace) {
+    const key = localStorage.getItem('dsa-sync-key');
+    if (!key) { q('ps').textContent = 'Click "Sync key" and enter your key first'; return; }
+    q('pb').disabled = true;
+    q('ps').textContent = 'Pushing...';
+    try {
+      const r = await fetch('/api/push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-sync-key': key },
+        body: JSON.stringify({ topic: q('pt').value, question: q('pn').value, ext: q('pl').value, code: q('pc').value, replace })
+      });
+      const out = await r.json().catch(() => ({}));
+      if (r.status === 409) {
+        if (confirm(out.path + ' already exists. Replace it?')) return await push(true);
+        q('ps').textContent = 'Not pushed';
+      } else if (!r.ok) {
+        q('ps').textContent = out.error || 'Server error ' + r.status;
+      } else {
+        const a = document.createElement('a');
+        a.href = out.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Pushed: ' + out.path;
+        q('ps').replaceChildren(a);
+      }
+    } catch (e) {
+      q('ps').textContent = 'No internet. Your code is still in the box.';
+    } finally {
+      q('pb').disabled = false;
+    }
+  }
+  q('pb').onclick = () => push(false);
+})();
+</script>
 </body>
 </html>
