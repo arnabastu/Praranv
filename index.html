@@ -290,7 +290,10 @@ function row(p) {
   c.setAttribute('aria-label', 'Done: ' + name);
   c.onchange = () => {
     const today = new Date().toISOString().slice(0, 10);
-    c.checked ? S.done[id] = 1 : delete S.done[id];
+    if (c.checked) {
+      const n = new Date();
+      S.done[id] = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}|0`
+    } else delete S.done[id];
     if (c.checked) {
       S.activity[today] = (S.activity[today] || 0) + 1
     } else {
@@ -405,6 +408,78 @@ $('file').onchange = async e => {
 theme();
 render();
 updateSpeed();
+</script>
+<script>
+// Spaced revision. A ticked item stores "last-practised-date|stage" in S.done, so it syncs as before.
+(() => {
+  const title = document.title;
+  const GAPS = [1, 3, 7, 14, 30, 60];   // days until the next revision, by stage
+  const pad = n => String(n).padStart(2, '0');
+  const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const day = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const plus = (s, n) => { const d = day(s); d.setDate(d.getDate() + n); return iso(d); };
+  const show = s => day(s).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const stamp = stage => `${iso(new Date())}|${stage}`;
+  const names = new Map(DATA.flatMap(m => m[1].flatMap(g => g[1].map(p => [p[0], p[1]]))));
+
+  const box = el('details', 'card');
+  const head = el('summary'), body = el('div');
+  box.append(head, body);
+  document.getElementById('list').before(box);
+
+  const button = (text, run) => { const b = el('button', '', text); b.onclick = run; return b; };
+  const set = (id, value) => { S.done[id] = value; save(); update(); };
+
+  function entry(it, due) {
+    const r = el('div', 'row');
+    r.append(el('span', 'name', it.name), el('small', '', `Practised ${show(it.last)} · ${due ? 'Due' : 'Next'} ${show(it.next)}`));
+    if (due) r.append(button('Revised', () => set(it.id, stamp(it.stage + 1))), button('Forgot', () => set(it.id, stamp(0))));
+    return r;
+  }
+
+  function draw() {
+    const today = iso(new Date()), items = [], undated = [];
+    for (const [id, v] of Object.entries(S.done)) {
+      if (!names.has(id)) continue;
+      if (typeof v !== 'string') { undated.push(id); continue; }
+      const [last, n] = v.split('|'), stage = Number(n) || 0;
+      items.push({ id, name: names.get(id), last, stage, next: plus(last, GAPS[Math.min(stage, GAPS.length - 1)]) });
+    }
+    items.sort((a, b) => a.next.localeCompare(b.next));
+    const due = items.filter(i => i.next <= today), later = items.filter(i => i.next > today);
+    head.replaceChildren(el('span', '', `Revision: ${due.length} due today`), el('small', '', later[0] ? `Next: ${show(later[0].next)}` : ''));
+    document.title = (due.length ? `(${due.length}) ` : '') + title;
+
+    body.replaceChildren(el('h3', '', 'Revise now'));
+    body.append(...(due.length ? due.map(i => entry(i, true)) : [el('p', '', 'Nothing due today.')]));
+    body.append(el('h3', '', 'Upcoming'));
+    body.append(...(later.length ? later.map(i => entry(i, false)) : [el('p', '', 'Tick a question to schedule it.')]));
+    if (undated.length) body.append(button(`Schedule ${undated.length} older ticks from today`, () => {
+      undated.forEach(id => S.done[id] = stamp(0)); save(); update();
+    }));
+    body.append(button('Add daily reminder to calendar', reminder));
+  }
+
+  // A calendar file with a daily 8 PM alert
+  function reminder() {
+    const start = iso(new Date()).replace(/-/g, '') + 'T200000';
+    const link = location.protocol.startsWith('http') ? location.origin : '';
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//dsa-tracker//EN', 'BEGIN:VEVENT',
+      'UID:dsa-revision@tracker', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]|\.\d+/g, ''),
+      'DTSTART:' + start, 'DURATION:PT30M', 'RRULE:FREQ=DAILY', 'SUMMARY:DSA revision', 'DESCRIPTION:' + link,
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:DSA revision', 'TRIGGER:PT0M', 'END:VALARM',
+      'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const a = el('a');
+    a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+    a.download = 'dsa-revision.ics';
+    a.click();
+  }
+
+  const old = update;
+  update = () => { old(); draw(); };
+  draw();
+  document.addEventListener('visibilitychange', draw);
+})();
 </script>
 <script>
 // Syncs ticks, stars and notes. Newest change wins, item by item.
