@@ -422,9 +422,11 @@ updateSpeed();
   const stamp = stage => `${iso(new Date())}|${stage}`;
   const names = new Map(DATA.flatMap(m => m[1].flatMap(g => g[1].map(p => [p[0], p[1]]))));
 
+  let showUpcoming = false;
   const box = el('details', 'card');
   const head = el('summary'), body = el('div');
   box.append(head, body);
+  box.addEventListener('toggle', () => { if (!box.open) body.querySelectorAll('details').forEach(d => d.open = false); });
   document.getElementById('list').before(box);
 
   const button = (text, run) => { const b = el('button', '', text); b.onclick = run; return b; };
@@ -452,8 +454,11 @@ updateSpeed();
 
     body.replaceChildren(el('h3', '', 'Revise now'));
     body.append(...(due.length ? due.map(i => entry(i, true)) : [el('p', '', 'Nothing due today.')]));
-    body.append(el('h3', '', 'Upcoming'));
-    body.append(...(later.length ? later.map(i => entry(i, false)) : [el('p', '', 'Tick a question to schedule it.')]));
+    const up = el('details');
+    up.append(el('summary', '', `Upcoming (${later.length})`), ...(later.length ? later.map(i => entry(i, false)) : [el('p', '', 'Tick a question to schedule it.')]));
+    up.open = showUpcoming;
+    up.ontoggle = () => { if (up.isConnected) showUpcoming = up.open; };
+    body.append(up);
     if (undated.length) body.append(button(`Schedule ${undated.length} older ticks from today`, () => {
       undated.forEach(id => S.done[id] = stamp(0)); save(); update();
     }));
