@@ -16,7 +16,7 @@ export default async function handler(req, res) {
   const newer = {};
 
   for (const [field, item] of Object.entries(incoming)) {
-    if (!/^(done|star|note):[\w-]+$/.test(field) || typeof item?.t !== 'number') continue;
+    if (!/^(done|star|note|day|rev):[\w-]+$/.test(field) || typeof item?.t !== 'number') continue;
     if (!stored[field] || item.t > stored[field].t) {
       newer[field] = { v: item.v, t: item.t };
     }

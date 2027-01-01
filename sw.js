@@ -1,5 +1,5 @@
 // Lets the page open without internet
-const CACHE = 'dsa-v1';
+const CACHE = 'dsa-v3';
 const FILES = ['/', '/sync.js'];
 
 self.addEventListener('install', e => {

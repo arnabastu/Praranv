@@ -1,10 +1,21 @@
 // Syncs ticks, stars and notes. Newest change wins, item by item.
 (() => {
-  const META = 'dsa-sync-meta', KEYNAME = 'dsa-sync-key', TYPES = ['done', 'star', 'note'];
+  const META = 'dsa-sync-meta', KEYNAME = 'dsa-sync-key', TYPES = ['done', 'star', 'note', 'day', 'rev'];
   let meta = null, busy = false;
   try { meta = JSON.parse(localStorage.getItem(META)); } catch (e) {}
   const first = !meta;          // ticks made before sync existed count as old
   meta = meta || {};
+  S.day = S.day && typeof S.day === 'object' && !Array.isArray(S.day) ? S.day : {};
+  S.rev = S.rev && typeof S.rev === 'object' && !Array.isArray(S.rev) ? S.rev : {};
+  const repair = () => {
+    for (const v of Object.values(S.done || {})) {
+      if (typeof v === 'string') {
+        const fd = v.split('|')[2];
+        if (fd) S.day[fd] = 1
+      }
+    }
+  };
+  repair();
 
   const button = document.createElement('button');
   const status = document.createElement('span');
@@ -38,8 +49,13 @@
       const i = f.indexOf(':'), type = f.slice(0, i), id = f.slice(i + 1);
       if ((S[type][id] ?? null) !== item.v) changed = true;
       if (item.v === null) delete S[type][id]; else S[type][id] = item.v;
+      if (type === 'done' && typeof item.v === 'string') {
+        const fd = item.v.split('|')[2];
+        if (fd) S.day[fd] = 1
+      }
       meta[f] = item;
     }
+    repair();
     localStorage.setItem(META, JSON.stringify(meta));
     if (changed) { save(); render(); }
   }
